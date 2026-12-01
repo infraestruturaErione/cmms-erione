@@ -44,6 +44,9 @@ function Locations() {
   const dispatch = useDispatch();
   const { showSnackBar } = useContext(CustomSnackBarContext);
   const [openDelete, setOpenDelete] = useState<boolean>(false);
+  const [openBulkDelete, setOpenBulkDelete] = useState<boolean>(false);
+  const [bulkDeleteLoading, setBulkDeleteLoading] = useState<boolean>(false);
+  const [rowSelection, setRowSelection] = useState<Record<string, boolean>>({});
   const { apiKey } = googleMapsConfig;
 
   const [mapLocations, setMapLocations] = useState<Location[]>([]);
@@ -153,9 +156,52 @@ function Locations() {
     showSnackBar(t('location_edit_failure'), 'error');
   const onDeleteSuccess = () => {
     showSnackBar(t('location_delete_success'), 'success');
+    handleReset();
   };
   const onDeleteFailure = (err) =>
-    showSnackBar(t('location_delete_failure'), 'error');
+    showSnackBar(getErrorMessage(err, t('location_delete_failure')), 'error');
+
+  const selectedLocationIds = Object.entries(rowSelection)
+    .filter(([, selected]) => selected)
+    .map(([id]) => Number(id));
+
+  const handleBulkDelete = async () => {
+    if (!selectedLocationIds.length || bulkDeleteLoading) return;
+
+    setBulkDeleteLoading(true);
+    try {
+      const response = await api.post<{ success: boolean; message: string }>(
+        'locations/bulk-delete',
+        selectedLocationIds
+      );
+      setOpenBulkDelete(false);
+      setRowSelection({});
+      showSnackBar(
+        response.message ||
+          t('locations_bulk_delete_success', 'Locais excluídos com sucesso.'),
+        'success'
+      );
+
+      if (
+        selectedLocationIds.length === searchResults.length &&
+        pageable.page > 0
+      ) {
+        handleNumberedPageChange(pageable.page - 1);
+      } else {
+        handleReset();
+      }
+    } catch (err) {
+      showSnackBar(
+        getErrorMessage(
+          err,
+          t('locations_bulk_delete_failure', 'Não foi possível excluir os locais.')
+        ),
+        'error'
+      );
+    } finally {
+      setBulkDeleteLoading(false);
+    }
+  };
 
   const handleOpenDetails = (id: number) => {
     const foundLocation =
@@ -220,6 +266,17 @@ function Locations() {
     }
   }, [openAddModal, openUpdateModal]);
 
+  useEffect(() => {
+    setRowSelection({});
+  }, [
+    currentTab,
+    customerFilter?.id,
+    pageable.page,
+    pageable.size,
+    searchQuery,
+    sorting
+  ]);
+
   // Lista sempre a flat paginada pelo backend (POST locations/search) -
   // totalElements sempre vem de response.totalElements (searchTotal),
   // nunca de content.length. "Cliente: Todos" + busca vazia = todos os
@@ -251,6 +308,9 @@ function Locations() {
             resultsCount={resultsCount}
             loading={searchLoading}
             onOpenAddModal={() => setOpenAddModal(true)}
+            selectedCount={selectedLocationIds.length}
+            onDeleteSelected={() => setOpenBulkDelete(true)}
+            deletingSelected={bulkDeleteLoading}
           />
           {currentTab === 'list' && (
             <LocationsTable
@@ -274,6 +334,8 @@ function Locations() {
                 changeCurrentLocation(Number(location.id));
                 setOpenDelete(true);
               }}
+              rowSelection={rowSelection}
+              onRowSelectionChange={setRowSelection}
             />
           )}
           {currentTab === 'map' && (
@@ -347,6 +409,23 @@ function Locations() {
           onConfirm={() => handleDelete(currentLocation?.id)}
           confirmText={t('to_delete')}
           question={t('confirm_delete_location')}
+        />
+        <ConfirmDialog
+          open={openBulkDelete}
+          onCancel={() => {
+            if (!bulkDeleteLoading) setOpenBulkDelete(false);
+          }}
+          onConfirm={handleBulkDelete}
+          confirmText={
+            bulkDeleteLoading
+              ? t('deleting', 'Excluindo...')
+              : t('to_delete')
+          }
+          question={t(
+            'confirm_bulk_delete_locations',
+            'Excluir os {{count}} locais selecionados? Eles serão removidos de todos os clientes vinculados e da lista geral de Locais. Se algum possuir OS, ativo ou local filho, nada será excluído.',
+            { count: selectedLocationIds.length }
+          )}
         />
         <CreateWorkOrderCustomerDialog
           dialogLocation={createWoDialogLocation}

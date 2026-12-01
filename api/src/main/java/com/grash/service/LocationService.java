@@ -15,7 +15,9 @@ import com.grash.model.enums.CustomFieldEntityType;
 import com.grash.model.enums.LocationReferenceType;
 import com.grash.model.enums.NotificationType;
 import com.grash.model.enums.webhook.WebhookEvent;
+import com.grash.repository.AssetRepository;
 import com.grash.repository.LocationRepository;
+import com.grash.repository.WorkOrderRepository;
 import com.grash.service.CustomFieldValueService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
@@ -53,6 +55,8 @@ public class LocationService {
     private final WebhookDispatchService webhookDispatchService;
     private final CustomFieldValueService customFieldValueService;
     private final CustomerScopeService customerScopeService;
+    private final AssetRepository assetRepository;
+    private final WorkOrderRepository workOrderRepository;
 
     @Transactional
     public Location create(Location location, Company company) {
@@ -107,6 +111,12 @@ public class LocationService {
 
     public void delete(Long id) {
         locationRepository.deleteById(id);
+    }
+
+    public boolean hasOperationalReferences(Long id) {
+        return locationRepository.countByParentLocation_Id(id) > 0 ||
+                assetRepository.countByLocation_Id(id) > 0 ||
+                workOrderRepository.countByLocation_Id(id) > 0;
     }
 
     public Optional<Location> findById(Long id) {

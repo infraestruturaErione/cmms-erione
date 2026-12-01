@@ -9,6 +9,8 @@ import com.grash.model.Company;
 import com.grash.model.Location;
 import com.grash.model.enums.LocationReferenceType;
 import com.grash.repository.LocationRepository;
+import com.grash.repository.AssetRepository;
+import com.grash.repository.WorkOrderRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -78,6 +80,10 @@ class LocationReferencePatchTest {
     private CustomFieldValueService customFieldValueService;
     @Mock
     private CustomerScopeService customerScopeService;
+    @Mock
+    private AssetRepository assetRepository;
+    @Mock
+    private WorkOrderRepository workOrderRepository;
 
     private LocationService locationService;
     private Company company;
@@ -100,7 +106,7 @@ class LocationReferencePatchTest {
         locationService = new LocationService(locationRepository, userService, companyService, customerService,
                 messageSource, vendorService, locationMapper, notificationService, teamService, em,
                 fileService, customSequenceService, licenseService, webhookDispatchService, customFieldValueService,
-                customerScopeService);
+                customerScopeService, assetRepository, workOrderRepository);
 
         company = new Company();
         company.setId(10L);

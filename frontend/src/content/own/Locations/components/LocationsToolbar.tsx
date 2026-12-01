@@ -19,6 +19,7 @@ import ReplayTwoToneIcon from '@mui/icons-material/ReplayTwoTone';
 import MoreVertTwoToneIcon from '@mui/icons-material/MoreVertTwoTone';
 import AddTwoToneIcon from '@mui/icons-material/AddTwoTone';
 import ClearTwoToneIcon from '@mui/icons-material/ClearTwoTone';
+import DeleteTwoToneIcon from '@mui/icons-material/DeleteTwoTone';
 import useAuth from '../../../../hooks/useAuth';
 import { useExport } from '../../../../hooks/useExport';
 import { PermissionEntity } from '../../../../models/owns/role';
@@ -55,6 +56,9 @@ export interface LocationsToolbarProps {
   resultsCount: number;
   loading?: boolean;
   onOpenAddModal: () => void;
+  selectedCount: number;
+  onDeleteSelected: () => void;
+  deletingSelected?: boolean;
 }
 
 function LocationsToolbar({
@@ -73,7 +77,10 @@ function LocationsToolbar({
   onClearFilters,
   resultsCount,
   loading,
-  onOpenAddModal
+  onOpenAddModal,
+  selectedCount,
+  onDeleteSelected,
+  deletingSelected
 }: LocationsToolbarProps) {
   const { t }: { t: any } = useTranslation();
   const navigate = useNavigate();
@@ -323,6 +330,19 @@ function LocationsToolbar({
             loading={loading}
             label={t('locations_results_label', 'endereços encontrados')}
           />
+        )}
+        {currentTab === 'list' && selectedCount > 0 && (
+          <Button
+            color="error"
+            variant="outlined"
+            startIcon={<DeleteTwoToneIcon />}
+            disabled={deletingSelected}
+            onClick={onDeleteSelected}
+            sx={{ flexShrink: 0 }}
+          >
+            {t('delete_selected_locations', 'Excluir selecionados')} (
+            {selectedCount})
+          </Button>
         )}
         {createAction && (
           <Box sx={{ flexShrink: 0, ml: 'auto' }}>{createAction}</Box>

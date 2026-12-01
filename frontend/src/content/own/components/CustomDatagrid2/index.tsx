@@ -113,7 +113,7 @@ interface CustomDatagrid2Props<TData extends RowData> {
   columnFilters?: ColumnFiltersState;
   onColumnFiltersChange?: OnChangeFn<ColumnFiltersState>;
   // Selection props (optional)
-  enableRowSelection?: boolean;
+  enableRowSelection?: boolean | ((row: TData) => boolean);
   rowSelection?: Record<string, boolean>;
   onRowSelectionChange?: OnChangeFn<Record<string, boolean>>;
   // Custom render for no rows
@@ -419,7 +419,10 @@ function CustomDatagrid2<TData extends RowData>({
     manualSorting: true,
     manualFiltering: true,
     rowCount: totalRows,
-    enableRowSelection: enableRowSelection,
+    enableRowSelection:
+      typeof enableRowSelection === 'function'
+        ? (row) => enableRowSelection(row.original)
+        : enableRowSelection,
     enableColumnResizing: enableColumnResizing,
     columnResizeMode: 'onChange' as ColumnResizeMode
   });
@@ -644,6 +647,22 @@ function CustomDatagrid2<TData extends RowData>({
           <TableHead>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
+                {enableRowSelection && (
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      checked={table.getIsAllPageRowsSelected()}
+                      indeterminate={table.getIsSomePageRowsSelected()}
+                      onChange={table.getToggleAllPageRowsSelectedHandler()}
+                      onClick={(event) => event.stopPropagation()}
+                      inputProps={{
+                        'aria-label': t(
+                          'select_all_page_rows',
+                          'Selecionar todos desta página'
+                        )
+                      }}
+                    />
+                  </TableCell>
+                )}
                 {headerGroup.headers.map((header) => {
                   const isSortable = header.column.getCanSort();
                   const sortDirection = header.column.getIsSorted();
@@ -856,10 +875,20 @@ function CustomDatagrid2<TData extends RowData>({
                     }}
                   >
                     {enableRowSelection && (
-                      <TableCell padding="checkbox">
+                      <TableCell
+                        padding="checkbox"
+                        onClick={(event) => event.stopPropagation()}
+                      >
                         <Checkbox
                           checked={row.getIsSelected()}
+                          disabled={!row.getCanSelect()}
                           onChange={row.getToggleSelectedHandler()}
+                          inputProps={{
+                            'aria-label': t(
+                              'select_row',
+                              'Selecionar registro'
+                            )
+                          }}
                         />
                       </TableCell>
                     )}

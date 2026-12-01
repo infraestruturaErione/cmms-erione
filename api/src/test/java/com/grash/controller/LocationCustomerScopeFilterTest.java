@@ -37,6 +37,8 @@ import java.util.Collections;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -175,5 +177,126 @@ class LocationCustomerScopeFilterTest {
         LocationShowDTO result = controller.getById(9L, req);
 
         assertEquals(2, result.getCustomers().size());
+    }
+
+    @Test
+    void adminCannotDeleteLocationFromAnotherCompany() {
+        Company anotherCompany = new Company();
+        anotherCompany.setId(2L);
+
+        Location foreignLocation = new Location();
+        foreignLocation.setId(20L);
+        foreignLocation.setCompany(anotherCompany);
+        foreignLocation.setCreatedBy(99L);
+
+        User admin = new User();
+        admin.setId(99L);
+        admin.setCompany(company);
+        admin.setRole(Role.builder()
+                .code(RoleCode.ADMIN)
+                .roleType(RoleType.ROLE_CLIENT)
+                .deleteOtherPermissions(new java.util.HashSet<>(java.util.Collections.singletonList(
+                        com.grash.model.enums.PermissionEntity.LOCATIONS)))
+                .build());
+
+        when(userService.whoami(req)).thenReturn(admin);
+        when(locationService.findById(20L)).thenReturn(Optional.of(foreignLocation));
+
+        assertThrows(CustomException.class, () -> controller.delete(20L, req));
+        verify(locationService, never()).delete(20L);
+    }
+
+    @Test
+    void adminCannotDeleteLocationWithOperationalReferences() {
+        User admin = new User();
+        admin.setId(99L);
+        admin.setCompany(company);
+        admin.setRole(Role.builder()
+                .code(RoleCode.ADMIN)
+                .roleType(RoleType.ROLE_CLIENT)
+                .deleteOtherPermissions(new java.util.HashSet<>(java.util.Collections.singletonList(
+                        com.grash.model.enums.PermissionEntity.LOCATIONS)))
+                .build());
+
+        when(userService.whoami(req)).thenReturn(admin);
+        when(locationService.findById(9L)).thenReturn(Optional.of(sharedLocation));
+        when(locationService.hasOperationalReferences(9L)).thenReturn(true);
+
+        assertThrows(CustomException.class, () -> controller.delete(9L, req));
+        verify(locationService, never()).delete(9L);
+    }
+
+    @Test
+    void adminDeletesLocationLinkedOnlyToCustomers() {
+        User admin = new User();
+        admin.setId(99L);
+        admin.setCompany(company);
+        admin.setRole(Role.builder()
+                .code(RoleCode.ADMIN)
+                .roleType(RoleType.ROLE_CLIENT)
+                .deleteOtherPermissions(new java.util.HashSet<>(java.util.Collections.singletonList(
+                        com.grash.model.enums.PermissionEntity.LOCATIONS)))
+                .build());
+
+        when(userService.whoami(req)).thenReturn(admin);
+        when(locationService.findById(9L)).thenReturn(Optional.of(sharedLocation));
+        when(locationService.hasOperationalReferences(9L)).thenReturn(false);
+
+        controller.delete(9L, req);
+
+        verify(locationService).delete(9L);
+    }
+
+    @Test
+    void adminBulkDeletesLocationsLinkedOnlyToCustomers() {
+        Location secondLocation = new Location();
+        secondLocation.setId(10L);
+        secondLocation.setName("Segundo local");
+        secondLocation.setCompany(company);
+        secondLocation.setCreatedBy(999L);
+
+        User admin = adminWithLocationDeletePermission();
+        when(userService.whoami(req)).thenReturn(admin);
+        when(locationService.findById(9L)).thenReturn(Optional.of(sharedLocation));
+        when(locationService.findById(10L)).thenReturn(Optional.of(secondLocation));
+
+        controller.bulkDelete(Arrays.asList(9L, 10L, 9L), req);
+
+        verify(locationService).delete(9L);
+        verify(locationService).delete(10L);
+    }
+
+    @Test
+    void adminBulkDeleteIsAtomicWhenOneLocationHasOperationalReferences() {
+        Location blockedLocation = new Location();
+        blockedLocation.setId(10L);
+        blockedLocation.setName("Local com OS");
+        blockedLocation.setCompany(company);
+        blockedLocation.setCreatedBy(999L);
+
+        User admin = adminWithLocationDeletePermission();
+        when(userService.whoami(req)).thenReturn(admin);
+        when(locationService.findById(9L)).thenReturn(Optional.of(sharedLocation));
+        when(locationService.findById(10L)).thenReturn(Optional.of(blockedLocation));
+        when(locationService.hasOperationalReferences(10L)).thenReturn(true);
+
+        assertThrows(CustomException.class,
+                () -> controller.bulkDelete(Arrays.asList(9L, 10L), req));
+
+        verify(locationService, never()).delete(9L);
+        verify(locationService, never()).delete(10L);
+    }
+
+    private User adminWithLocationDeletePermission() {
+        User admin = new User();
+        admin.setId(99L);
+        admin.setCompany(company);
+        admin.setRole(Role.builder()
+                .code(RoleCode.ADMIN)
+                .roleType(RoleType.ROLE_CLIENT)
+                .deleteOtherPermissions(new java.util.HashSet<>(java.util.Collections.singletonList(
+                        com.grash.model.enums.PermissionEntity.LOCATIONS)))
+                .build());
+        return admin;
     }
 }

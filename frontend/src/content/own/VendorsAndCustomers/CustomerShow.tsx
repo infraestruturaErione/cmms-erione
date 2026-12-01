@@ -62,7 +62,8 @@ import { formatCnpj } from '../../../utils/formatters';
 import { ERIONE_VISUAL_IDENTITY } from '../../../config/erioneVisualIdentity';
 import ErioneTableActions, {
   viewAction,
-  createWorkOrderAction
+  createWorkOrderAction,
+  deleteAction
 } from '../components/ErioneTableActions';
 import ConfirmDialog from '../components/ConfirmDialog';
 import CustomerForm from './CustomerForm';
@@ -71,6 +72,7 @@ import { PermissionEntity } from '../../../models/owns/role';
 import { useDispatch, useSelector } from '../../../store';
 import { getCustomFields } from '../../../slices/customField';
 import { deleteCustomer } from '../../../slices/customer';
+import { deleteLocation } from '../../../slices/location';
 
 const PAGE_SIZE = 10;
 
@@ -240,6 +242,10 @@ const CustomerShow = () => {
   const [locationsPage, setLocationsPage] = useState(0);
   const [locationsSearch, setLocationsSearch] = useState('');
   const [locationsLoading, setLocationsLoading] = useState(false);
+  const [locationToDelete, setLocationToDelete] = useState<Location | null>(
+    null
+  );
+  const [locationDeleteLoading, setLocationDeleteLoading] = useState(false);
   const locationsSearchDebounceRef = useRef<ReturnType<typeof setTimeout>>();
 
   // Abas Equipamentos/OS - server-side pagination real (Stage 3 pattern),
@@ -502,6 +508,39 @@ const CustomerShow = () => {
     setOpenDelete(false);
   };
 
+  const handleDeleteLocation = async () => {
+    if (!locationToDelete || locationDeleteLoading) return;
+
+    const deletedLocationId = locationToDelete.id;
+    setLocationDeleteLoading(true);
+    try {
+      await dispatch(deleteLocation(deletedLocationId));
+      setLocations((current) =>
+        current.filter((location) => location.id !== deletedLocationId)
+      );
+      setLocationsTotal((current) => Math.max(0, current - 1));
+      setLocationToDelete(null);
+      showSnackBar(t('location_delete_success'), 'success');
+
+      if (locations.length === 1 && locationsPage > 0) {
+        setLocationsPage((current) => current - 1);
+      }
+
+      if (numericCustomerId) {
+        api
+          .get<CustomerOperationalSummary>(
+            `customers/${numericCustomerId}/summary`
+          )
+          .then(setCustomerSummary)
+          .catch(() => {});
+      }
+    } catch (err) {
+      showSnackBar(getErrorMessage(err, t('location_delete_failure')), 'error');
+    } finally {
+      setLocationDeleteLoading(false);
+    }
+  };
+
   const renderLocations = () => (
     <Box>
       <Stack
@@ -593,6 +632,17 @@ const CustomerShow = () => {
                                       `/app/work-orders?customer=${numericCustomerId}&location=${location.id}&new=true`
                                     ),
                                   t('create_wo_for_location', 'Criar OS neste local')
+                                )
+                              ]
+                            : []),
+                          ...(hasDeletePermission(
+                            PermissionEntity.LOCATIONS,
+                            location
+                          )
+                            ? [
+                                deleteAction(
+                                  () => setLocationToDelete(location),
+                                  t('delete_location', 'Excluir local')
                                 )
                               ]
                             : [])
@@ -1245,6 +1295,21 @@ const CustomerShow = () => {
         question={t(
           'confirm_delete_customer',
           'Tem certeza de que deseja excluir este Cliente?'
+        )}
+      />
+      <ConfirmDialog
+        open={Boolean(locationToDelete)}
+        onCancel={() => {
+          if (!locationDeleteLoading) setLocationToDelete(null);
+        }}
+        onConfirm={handleDeleteLocation}
+        confirmText={
+          locationDeleteLoading ? t('deleting', 'Excluindo...') : t('to_delete')
+        }
+        question={t(
+          'confirm_delete_customer_location',
+          'Tem certeza de que deseja excluir o local {{name}}? Ele será removido deste cliente, de outros clientes vinculados e da lista geral de Locais. Esta ação não pode ser desfeita.',
+          { name: locationToDelete?.name ?? '' }
         )}
       />
     </>

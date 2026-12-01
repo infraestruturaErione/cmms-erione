@@ -10,6 +10,8 @@ import {
   getLocationColumns,
   LOCATION_SORT_FIELD_MAPPING
 } from '../config/locationColumns';
+import useAuth from '../../../../hooks/useAuth';
+import { PermissionEntity } from '../../../../models/owns/role';
 
 // Precisa ser uma das opcoes de CustomDatagrid2 pageSizeOptions ([10,25,50,100])
 // - um valor fora dessa lista (era 40) faz o MUI Select "Linhas por pagina"
@@ -35,6 +37,12 @@ interface LocationsTableProps {
   onCreateWorkOrder: (location: Location) => void;
   onEdit: (location: Location) => void;
   onDelete: (location: Location) => void;
+  rowSelection: Record<string, boolean>;
+  onRowSelectionChange: (
+    updater:
+      | Record<string, boolean>
+      | ((previous: Record<string, boolean>) => Record<string, boolean>)
+  ) => void;
 }
 
 // Tabela de /app/locations - CustomDatagrid2 + NumberedPagination dentro do
@@ -55,9 +63,12 @@ function LocationsTable({
   onOpenLocation,
   onCreateWorkOrder,
   onEdit,
-  onDelete
+  onDelete,
+  rowSelection,
+  onRowSelectionChange
 }: LocationsTableProps) {
   const { t }: { t: any } = useTranslation();
+  const { hasDeletePermission } = useAuth();
 
   // Table state for column state persistence (ordem/tamanho/visibilidade/
   // pinagem de colunas) - paginacao/sorting reais continuam vindo de fora
@@ -119,6 +130,12 @@ function LocationsTable({
         noRowsMessage={t('noRows.location.message')}
         noRowsAction={t('noRows.location.action')}
         onRowClick={onOpenLocation}
+        enableRowSelection={(location) =>
+          hasDeletePermission(PermissionEntity.LOCATIONS, location)
+        }
+        rowSelection={rowSelection}
+        onRowSelectionChange={onRowSelectionChange}
+        getRowId={(location) => String(location.id)}
         headerBackgroundColor="background.default"
         headerVariant="plain"
         rowCellPaddingY={12}

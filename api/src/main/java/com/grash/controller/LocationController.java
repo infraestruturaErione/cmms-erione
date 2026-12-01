@@ -30,6 +30,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import jakarta.persistence.EntityManager;
@@ -38,6 +39,7 @@ import jakarta.validation.Valid;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -305,13 +307,53 @@ public class LocationController {
         Optional<Location> optionalLocation = locationService.findById(id);
         if (optionalLocation.isPresent()) {
             Location savedLocation = optionalLocation.get();
-            if (user.getId().equals(savedLocation.getCreatedBy()) ||
-                    user.getRole().getDeleteOtherPermissions().contains(PermissionEntity.LOCATIONS)) {
-                locationService.delete(id);
-                return new ResponseEntity(new SuccessResponse(true, "Deleted successfully"),
-                        HttpStatus.OK);
-            } else throw new CustomException("Forbidden", HttpStatus.FORBIDDEN);
+            assertCanDelete(savedLocation, user);
+            locationService.delete(id);
+            return new ResponseEntity(new SuccessResponse(true, "Deleted successfully"),
+                    HttpStatus.OK);
         } else throw new CustomException("Location not found", HttpStatus.NOT_FOUND);
+    }
+
+    @PostMapping("/bulk-delete")
+    @PreAuthorize("hasRole('ROLE_CLIENT')")
+    @Transactional
+    public ResponseEntity bulkDelete(@RequestBody List<Long> ids, HttpServletRequest req) {
+        if (ids == null || ids.isEmpty()) {
+            throw new CustomException("Selecione ao menos um local.", HttpStatus.BAD_REQUEST);
+        }
+
+        LinkedHashSet<Long> uniqueIds = new LinkedHashSet<>(ids);
+        if (uniqueIds.contains(null) || uniqueIds.size() > 100) {
+            throw new CustomException("Selecione entre 1 e 100 locais por vez.", HttpStatus.BAD_REQUEST);
+        }
+
+        User user = userService.whoami(req);
+        List<Location> locations = uniqueIds.stream().map(id -> locationService.findById(id)
+                        .orElseThrow(() -> new CustomException("Location not found", HttpStatus.NOT_FOUND)))
+                .collect(Collectors.toList());
+
+        locations.forEach(location -> assertCanDelete(location, user));
+        locations.forEach(location -> locationService.delete(location.getId()));
+
+        return new ResponseEntity(new SuccessResponse(true,
+                locations.size() + " locais excluídos com sucesso."), HttpStatus.OK);
+    }
+
+    private void assertCanDelete(Location location, User user) {
+        if (location.getCompany() == null ||
+                !location.getCompany().getId().equals(user.getCompany().getId())) {
+            throw new CustomException("Forbidden", HttpStatus.FORBIDDEN);
+        }
+        if (!user.getId().equals(location.getCreatedBy()) &&
+                !user.getRole().getDeleteOtherPermissions().contains(PermissionEntity.LOCATIONS)) {
+            throw new CustomException("Forbidden", HttpStatus.FORBIDDEN);
+        }
+        if (locationService.hasOperationalReferences(location.getId())) {
+            throw new CustomException(
+                    "O local " + location.getName() +
+                            " possui OS, ativos ou locais filhos vinculados e não pode ser excluído.",
+                    HttpStatus.CONFLICT);
+        }
     }
 
 }

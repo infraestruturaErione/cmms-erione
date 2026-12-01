@@ -82,7 +82,9 @@ const slice = createSlice({
       const locationIndex = state.locations.findIndex(
         (location) => location.id === id
       );
-      state.locations.splice(locationIndex, 1);
+      if (locationIndex >= 0) {
+        state.locations.splice(locationIndex, 1);
+      }
     },
     getLocationChildren(
       state: LocationState,
