@@ -161,11 +161,12 @@ class WorkOrderReportServiceTest {
                         all.indexOf("Codigo da OS WO-BULK-" + (i + 1)));
                 for (String expected : List.of("Operador responsavel", "Executor " + i + " Souza",
                         "Finalizador " + i + " Souza", "Equipe congelada " + i, (i + 6) + "min",
-                        "Resposta " + i, "Relato exclusivo " + i, "Foto exclusiva " + i,
+                        "Resposta " + i, "Relato exclusivo " + i,
                         "ASSINATURA SINTETICA DEV " + i)) {
                     assertTrue(section.contains(expected), expected);
                 }
                 assertFalse(section.contains("Executor " + (1 - i) + " Souza"));
+                assertFalse(section.contains("Foto exclusiva " + i), "Photo captions must not repeat report text");
             }
             String legacy = all.substring(all.indexOf("Codigo da OS WO-BULK-2"));
             assertFalse(legacy.contains("Operador responsavel"));

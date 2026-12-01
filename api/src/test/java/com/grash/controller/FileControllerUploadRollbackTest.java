@@ -3,6 +3,8 @@ package com.grash.controller;
 import com.grash.dto.FileShowDTO;
 import com.grash.factory.StorageServiceFactory;
 import com.grash.mapper.FileMapper;
+import com.grash.mapper.CommentMapper;
+import com.grash.model.Comment;
 import com.grash.model.Company;
 import com.grash.model.File;
 import com.grash.model.Role;
@@ -10,9 +12,12 @@ import com.grash.model.Subscription;
 import com.grash.model.SubscriptionPlan;
 import com.grash.model.User;
 import com.grash.model.enums.FileType;
+import com.grash.model.enums.RoleCode;
+import com.grash.model.enums.Status;
 import com.grash.model.enums.PermissionEntity;
 import com.grash.model.enums.PlanFeatures;
 import com.grash.service.FileService;
+import com.grash.service.CommentService;
 import com.grash.service.LicenseService;
 import com.grash.service.RateLimiterService;
 import com.grash.service.RequestPortalService;
@@ -68,9 +73,14 @@ class FileControllerUploadRollbackTest {
     @Mock
     private RateLimiterService rateLimiterService;
     @Mock
+    private CommentService commentService;
+    @Mock
+    private CommentMapper commentMapper;
+    @Mock
     private HttpServletRequest request;
 
     private FileController controller;
+    private User user;
     private final AtomicLong fileIds = new AtomicLong(100L);
 
     @BeforeEach
@@ -78,6 +88,7 @@ class FileControllerUploadRollbackTest {
         controller = new FileController(storageServiceFactory, fileService, userService, taskService,
                 workOrderService, fileMapper, licenseService, requestPortalService, rateLimiterService,
                 org.mockito.Mockito.mock(com.grash.repository.CommentRepository.class));
+        controller.setCompletedEvidenceDependencies(commentService, commentMapper);
 
         SubscriptionPlan plan = new SubscriptionPlan();
         plan.getFeatures().add(PlanFeatures.FILE);
@@ -88,7 +99,7 @@ class FileControllerUploadRollbackTest {
         company.setSubscription(subscription);
         Role role = new Role();
         role.getCreatePermissions().add(PermissionEntity.FILES);
-        User user = new User();
+        user = new User();
         user.setId(20L);
         user.setCompany(company);
         user.setRole(role);
@@ -191,6 +202,53 @@ class FileControllerUploadRollbackTest {
         assertEquals(1, thrown.getSuppressed().length);
         assertSame(databaseCleanupFailure, thrown.getSuppressed()[0]);
         verify(storageService, never()).delete("company 10/path-first");
+    }
+
+    @Test
+    void completedEvidenceAssociationFailureRollsBackRowsAndStorageObjects() {
+        user.getRole().setCode(RoleCode.ADMIN);
+        com.grash.model.WorkOrder workOrder = new com.grash.model.WorkOrder();
+        workOrder.setId(71L);
+        workOrder.setStatus(Status.COMPLETE);
+        when(workOrderService.checkAccessToWorkOrderId(71L, user)).thenReturn(workOrder);
+        MultipartFile first = image("first.jpg");
+        MultipartFile second = image("second.jpg");
+        when(storageService.upload(first, "company 10")).thenReturn("company 10/path-first");
+        when(storageService.upload(second, "company 10")).thenReturn("company 10/path-second");
+        RuntimeException associationFailure = new RuntimeException("association failed");
+        when(commentService.createCompletedEvidence(71L, List.of(100L, 101L), user))
+                .thenThrow(associationFailure);
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> controller.uploadCompletedWorkOrderEvidence(71L,
+                        new MultipartFile[]{first, second}, request));
+
+        assertSame(associationFailure, thrown);
+        verify(fileService).delete(100L);
+        verify(fileService).delete(101L);
+        verify(storageService).delete("company 10/path-first");
+        verify(storageService).delete("company 10/path-second");
+    }
+
+    @Test
+    void completedEvidenceSuccessReturnsLinkedCommentWithoutCleanup() {
+        user.getRole().setCode(RoleCode.ADMIN);
+        com.grash.model.WorkOrder workOrder = new com.grash.model.WorkOrder();
+        workOrder.setId(71L);
+        workOrder.setStatus(Status.COMPLETE);
+        when(workOrderService.checkAccessToWorkOrderId(71L, user)).thenReturn(workOrder);
+        MultipartFile first = image("first.jpg");
+        when(storageService.upload(first, "company 10")).thenReturn("company 10/path-first");
+        Comment comment = new Comment();
+        com.grash.dto.comment.CommentShowDTO response = new com.grash.dto.comment.CommentShowDTO();
+        when(commentService.createCompletedEvidence(71L, List.of(100L), user)).thenReturn(comment);
+        when(commentMapper.toShowDto(comment)).thenReturn(response);
+
+        assertSame(response, controller.uploadCompletedWorkOrderEvidence(
+                71L, new MultipartFile[]{first}, request));
+
+        verify(fileService, never()).delete(any());
+        verify(storageService, never()).delete(any(String.class));
     }
 
     private List<FileShowDTO> upload(MultipartFile... files) {

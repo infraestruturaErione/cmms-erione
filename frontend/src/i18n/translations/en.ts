@@ -834,6 +834,13 @@ const locale = {
   field_report_read_only_helper:
     'This work order is complete. Review its report, evidence and signature below.',
   add_photos: 'Add photos',
+  attach_photos: 'Attach photos',
+  add_more_photos: 'Add more photos',
+  select_photos: 'Select photos',
+  attach_photos_to_completed_work_order: 'Attach photos to completed work order',
+  completed_evidence_helper:
+    'The photos will be recorded as work order evidence and included in future individual and bulk PDFs. Completion data will not be changed.',
+  completed_evidence_saved: 'Photographic evidence attached successfully',
   selected_photos_count: '{{count}} of {{max}} photos selected',
   remove_photo: 'Remove photo',
   save_field_report: 'Save report',

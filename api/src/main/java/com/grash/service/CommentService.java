@@ -8,6 +8,7 @@ import com.grash.factory.MailServiceFactory;
 import com.grash.mapper.CommentMapper;
 import com.grash.model.*;
 import com.grash.model.enums.NotificationType;
+import com.grash.model.enums.FileType;
 import com.grash.repository.CommentRepository;
 import com.grash.repository.UserRepository;
 import com.grash.utils.Helper;
@@ -16,6 +17,7 @@ import jakarta.persistence.criteria.Predicate;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -41,11 +43,20 @@ public class CommentService {
     private final NotificationService notificationService;
     private final MessageSource messageSource;
     private final MailServiceFactory mailServiceFactory;
+    private FileService fileService;
+
+    @Autowired
+    public void setFileService(FileService fileService) {
+        this.fileService = fileService;
+    }
 
     @Value("${frontend.url}")
     private String frontendUrl;
 
     private static final long DUPLICATE_COMMENT_WINDOW_MS = 8000;
+    private static final int MAX_COMPLETED_EVIDENCE_FILES = 10;
+    private static final String FIELD_REPORT_PREFIX = "[Relato em campo]";
+    private static final String ADMIN_EVIDENCE_TEXT = "Evidência fotográfica registrada.";
 
     public Comment create(@Valid CommentPostDTO commentReq, User user) {
         WorkOrder workOrder = workOrderService.checkAccessToWorkOrderId(commentReq.getWorkOrder().getId(), user);
@@ -75,6 +86,39 @@ public class CommentService {
         Set<User> notifiedUsers = getNotifiedUsers(savedComment, workOrder, user);
         sendCommentNotifications(savedComment, workOrder, notifiedUsers, user, false);
 
+        return savedComment;
+    }
+
+    public Comment createCompletedEvidence(Long workOrderId, List<Long> requestedFileIds, User user) {
+        WorkOrder workOrder = workOrderService.checkCompletedEvidenceWriteAccess(workOrderId, user);
+        List<Long> fileIds = requestedFileIds == null
+                ? Collections.emptyList()
+                : requestedFileIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (fileIds.isEmpty() || fileIds.size() > MAX_COMPLETED_EVIDENCE_FILES) {
+            throw new CustomException("Select between 1 and 10 images", HttpStatus.BAD_REQUEST);
+        }
+
+        List<File> files = fileService.findByIds(fileIds);
+        boolean validFiles = files.size() == fileIds.size() && files.stream().allMatch(file ->
+                file.getCompany() != null
+                        && file.getCompany().getId().equals(user.getCompany().getId())
+                        && Objects.equals(file.getCreatedBy(), user.getId())
+                        && FileType.IMAGE.equals(file.getType())
+                        && file.getTask() == null);
+        if (!validFiles) {
+            throw new CustomException("Invalid evidence images", HttpStatus.BAD_REQUEST);
+        }
+
+        Comment comment = new Comment();
+        comment.setWorkOrder(workOrder);
+        comment.setUser(user);
+        comment.setContent(FIELD_REPORT_PREFIX + " " + ADMIN_EVIDENCE_TEXT);
+        comment.setFiles(files);
+        Comment savedComment = commentRepository.saveAndFlush(comment);
+        em.refresh(savedComment);
+
+        Set<User> notifiedUsers = getNotifiedUsers(savedComment, workOrder, user);
+        sendCommentNotifications(savedComment, workOrder, notifiedUsers, user, false);
         return savedComment;
     }
 
@@ -139,7 +183,7 @@ public class CommentService {
     }
 
     private boolean isFieldReport(String content) {
-        return content != null && content.startsWith("[Relato em campo]");
+        return content != null && content.startsWith(FIELD_REPORT_PREFIX);
     }
 
     public void deleteByUser(Long id, User user) {

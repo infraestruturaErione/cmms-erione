@@ -151,6 +151,28 @@ export const createComment =
     }
   };
 
+export const addCompletedWorkOrderEvidence =
+  (workOrderId: number, files: globalThis.File[]): AppThunk =>
+  async (dispatch) => {
+    try {
+      dispatch(slice.actions.setLoadingCreate({ loading: true }));
+      const formData = new FormData();
+      files.forEach((file) => formData.append('files', file));
+      const headers = authHeader(false);
+      delete headers['Content-Type'];
+      const comment = await api.post<Comment>(
+        `files/upload/work-order/${workOrderId}/completed-evidence`,
+        formData,
+        { headers },
+        true
+      );
+      dispatch(slice.actions.addComment({ workOrderId, comment }));
+      return comment;
+    } finally {
+      dispatch(slice.actions.setLoadingCreate({ loading: false }));
+    }
+  };
+
 export const updateComment =
   (id: number, comment: CommentPatchDTO, workOrderId: number): AppThunk =>
   async (dispatch) => {

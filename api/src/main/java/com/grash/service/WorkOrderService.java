@@ -474,6 +474,18 @@ public class WorkOrderService {
         return checkOperationalAccess(id, user, false, false);
     }
 
+    @Transactional(Transactional.TxType.MANDATORY)
+    public WorkOrder checkCompletedEvidenceWriteAccess(Long id, User user) {
+        WorkOrder workOrder = lockExecutionRow(id, user);
+        if (user.getRole() == null || !RoleCode.ADMIN.equals(user.getRole().getCode())) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+        if (workOrder.getStatus() != Status.COMPLETE) {
+            throw new CustomException("Work order must be completed", HttpStatus.CONFLICT);
+        }
+        return workOrder;
+    }
+
     public void releaseInvalidExecutionOwner(WorkOrder workOrder) {
         if (workOrder.getStatus() != Status.COMPLETE && workOrder.getExecutionOwner() != null
                 && !workOrder.isAssignedTo(workOrder.getExecutionOwner())) {

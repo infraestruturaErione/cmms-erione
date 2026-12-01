@@ -164,6 +164,35 @@ class WorkOrderServiceWriteAccessTest {
         assertEquals("Previous assignment", wo.getCompletedAssignedUserNames());
     }
 
+    @Test
+    void onlyExactAdminCanAttachEvidenceAfterCompletion() {
+        WorkOrder wo = executableOrder();
+        wo.setStatus(com.grash.model.enums.Status.COMPLETE);
+
+        assertSame(wo, workOrderService.checkCompletedEvidenceWriteAccess(wo.getId(), admin));
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN,
+                assertThrows(CustomException.class,
+                        () -> workOrderService.checkCompletedEvidenceWriteAccess(wo.getId(), technicianAssigned))
+                        .getHttpStatus());
+
+        admin.getRole().setCode(RoleCode.LIMITED_ADMIN);
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN,
+                assertThrows(CustomException.class,
+                        () -> workOrderService.checkCompletedEvidenceWriteAccess(wo.getId(), admin))
+                        .getHttpStatus());
+    }
+
+    @Test
+    void completedEvidenceCannotBeAttachedWhileOrderIsOpen() {
+        WorkOrder wo = executableOrder();
+        wo.setStatus(com.grash.model.enums.Status.OPEN);
+
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT,
+                assertThrows(CustomException.class,
+                        () -> workOrderService.checkCompletedEvidenceWriteAccess(wo.getId(), admin))
+                        .getHttpStatus());
+    }
+
     @Mock
     private WorkOrderRepository workOrderRepository;
     @Mock

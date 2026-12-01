@@ -899,6 +899,13 @@ const ptBRJSON = {
   field_report_read_only_helper:
     'Esta OS está concluída. Consulte abaixo o relato, as evidências e a assinatura registradas.',
   add_photos: 'Adicionar fotos',
+  attach_photos: 'Anexar fotos',
+  add_more_photos: 'Adicionar mais fotos',
+  select_photos: 'Selecionar fotos',
+  attach_photos_to_completed_work_order: 'Anexar fotos à OS concluída',
+  completed_evidence_helper:
+    'As fotos serão registradas como evidências da OS e aparecerão nos próximos PDFs individual e em massa. O encerramento da OS não será alterado.',
+  completed_evidence_saved: 'Evidências fotográficas anexadas com sucesso',
   selected_photos_count: '{{count}} de {{max}} fotos selecionadas',
   remove_photo: 'Remover foto',
   save_field_report: 'Salvar relato',

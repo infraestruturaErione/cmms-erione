@@ -206,7 +206,6 @@ singleAssignedTechnician.
                     <div class="evidence-slot" th:classappend="${fieldEvidenceCount == 1 ? ' evidence-slot-single' : ''}">
                         <img th:if="${evidence.image}" th:src="${evidence.url}" class="evidence-img"/>
                     </div>
-                    <div class="evidence-caption" th:if="${evidence.note != null}" th:text="${evidence.note}"></div>
                 </td>
             </tr>
         </table>

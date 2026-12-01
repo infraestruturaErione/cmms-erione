@@ -31,18 +31,19 @@ import {
 } from './FieldRegistroSection';
 import CompactChecklist from './CompactChecklist';
 import ReportSectionPanel from './ReportSectionPanel';
+import CompletedEvidenceUpload from './CompletedEvidenceUpload';
 import {
   FIELD_EVIDENCE_AUTO_TEXT,
   FIELD_REPORT_PREFIX,
+  getFieldEvidenceItems,
   getFieldReportText,
-  hasFieldEvidence,
-  isFieldEvidenceImage,
-  isFieldReportComment
+  hasFieldEvidence
 } from './fieldReportUtils';
 
 interface FieldReportSectionProps {
   workOrder: WorkOrder;
   canEdit: boolean;
+  canAddCompletedEvidence?: boolean;
   photosRequiredGlobally: boolean;
   getFormattedDate: (date: string | Date) => string;
   onOpenImage: (images: string[], image: string) => void;
@@ -53,6 +54,7 @@ const MAX_EVIDENCE_FILES = 10;
 export default function FieldReportSection({
   workOrder,
   canEdit,
+  canAddCompletedEvidence = false,
   photosRequiredGlobally,
   getFormattedDate,
   onOpenImage
@@ -93,14 +95,8 @@ export default function FieldReportSection({
     (comment) => getFieldReportText(comment.content).length > 0
   ).length;
   const evidenceCount = useMemo(() => {
-    const seen = new Set<string | number>();
-    comments.filter(isFieldReportComment).forEach((comment) => {
-      (comment.files ?? []).filter(isFieldEvidenceImage).forEach((file) => {
-        seen.add(file.id ?? file.url ?? file.name);
-      });
-    });
-    return seen.size;
-  }, [comments]);
+    return getFieldEvidenceItems(comments, workOrder).length;
+  }, [comments, workOrder]);
   const checklist = getFieldClosureChecklist(
     workOrder,
     hasReport,
@@ -391,9 +387,15 @@ export default function FieldReportSection({
         title={t('report_photographic_evidence')}
         count={evidenceCount}
       >
+        {canAddCompletedEvidence && (
+          <Box sx={{ mb: 2 }}>
+            <CompletedEvidenceUpload workOrderId={workOrder.id} />
+          </Box>
+        )}
         <FieldEvidenceGallery
           key={workOrder.id}
           comments={comments}
+          workOrder={workOrder}
           onOpenImage={onOpenImage}
           getFormattedDate={getFormattedDate}
         />

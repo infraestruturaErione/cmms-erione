@@ -78,6 +78,7 @@ import CommentsDisclosure from './CommentsDisclosure';
 import ReportSectionPanel from './ReportSectionPanel';
 import FieldExecutionSection from './FieldExecutionSection';
 import FieldReportSection from './FieldReportSection';
+import { canAddCompletedEvidenceToWorkOrder } from './fieldReportUtils';
 import OverviewTab from './OverviewTab';
 import { ERIONE_HIDDEN_MODULES } from '../../../../config/erioneModules';
 import {
@@ -790,6 +791,10 @@ export default function WorkOrderDetails(props: WorkOrderDetailsProps) {
           <Stack sx={{ gap: 2.5, minWidth: 0 }}>
             <FieldReportSection
               workOrder={workOrder}
+              canAddCompletedEvidence={canAddCompletedEvidenceToWorkOrder(
+                workOrder.status,
+                user.role.code
+              )}
               canEdit={hasEditPermission(
                 PermissionEntity.WORK_ORDERS,
                 workOrder

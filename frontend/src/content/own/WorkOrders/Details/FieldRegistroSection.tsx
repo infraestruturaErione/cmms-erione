@@ -3,28 +3,13 @@ import InsertPhotoTwoToneIcon from '@mui/icons-material/InsertPhotoTwoTone';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Comment from '../../../../models/owns/comment';
-import File from '../../../../models/owns/file';
+import WorkOrder from '../../../../models/owns/workOrder';
 import {
-  getFieldReportText,
-  isFieldEvidenceImage,
-  isFieldReportComment
+  FieldEvidenceItem,
+  getFieldEvidenceItems,
+  getFieldReportText
 } from './fieldReportUtils';
 import './FieldRegistroSection.css';
-
-interface EvidenceItem {
-  id: string;
-  file: File;
-  author: string;
-  date: string;
-}
-
-const getFileKey = (file: File): string => {
-  const filePath = (file as File & { path?: string }).path;
-  if (file.id !== undefined && file.id !== null) return `id-${file.id}`;
-  if (file.url) return `url-${file.url}`;
-  if (filePath) return `path-${filePath}`;
-  return `name-${file.name}`;
-};
 
 // Presentation only; saved field reports remain ordinary prefixed comments.
 export function FieldReportHistory({
@@ -101,7 +86,7 @@ export function FieldReportHistory({
 
 const EVIDENCE_PAGE_SIZE = 6;
 
-function EvidencePhoto({ item }: { item: EvidenceItem }) {
+function EvidencePhoto({ item }: { item: FieldEvidenceItem }) {
   const { t } = useTranslation();
   const [failed, setFailed] = useState(!item.file.url);
   return failed ? (
@@ -145,10 +130,12 @@ function EvidencePhoto({ item }: { item: EvidenceItem }) {
 // largura), pensada para inspecao rapida sem precisar abrir cada imagem.
 export function FieldEvidenceGallery({
   comments,
+  workOrder,
   onOpenImage,
   getFormattedDate
 }: {
   comments: Comment[];
+  workOrder?: Pick<WorkOrder, 'image' | 'files'>;
   onOpenImage: (images: string[], image: string) => void;
   getFormattedDate: (date: string | Date) => string;
 }) {
@@ -156,29 +143,10 @@ export function FieldEvidenceGallery({
   const theme = useTheme();
   const [visibleCount, setVisibleCount] = useState(EVIDENCE_PAGE_SIZE);
 
-  const evidenceItems = useMemo<EvidenceItem[]>(() => {
-    const seen = new Set<string>();
-    const items: EvidenceItem[] = [];
-
-    comments.filter(isFieldReportComment).forEach((comment) => {
-      (comment.files ?? []).filter(isFieldEvidenceImage).forEach((file) => {
-        const key = getFileKey(file);
-        if (seen.has(key)) return;
-
-        seen.add(key);
-        items.push({
-          id: `comment-${comment.id}-file-${key}`,
-          file,
-          author: comment.user
-            ? `${comment.user.firstName} ${comment.user.lastName}`
-            : t('unknown'),
-          date: comment.updatedAt ?? comment.createdAt
-        });
-      });
-    });
-
-    return items;
-  }, [comments, t]);
+  const evidenceItems = useMemo(
+    () => getFieldEvidenceItems(comments, workOrder),
+    [comments, workOrder]
+  );
 
   const imageUrls = useMemo(
     () => evidenceItems.map((item) => item.file.url).filter(Boolean),
@@ -264,14 +232,15 @@ export function FieldEvidenceGallery({
                 color="inherit"
                 noWrap
               >
-                {item.author}
+                {item.author ??
+                  t(item.source === 'workOrder' ? 'wo_attachments' : 'unknown')}
               </Typography>
               <Typography
                 variant="caption"
                 color="inherit"
                 sx={{ opacity: 0.78 }}
               >
-                {getFormattedDate(item.date)}
+                {item.date ? getFormattedDate(item.date) : null}
               </Typography>
             </Box>
           </Box>

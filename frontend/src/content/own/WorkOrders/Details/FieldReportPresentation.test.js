@@ -51,10 +51,11 @@ const gallery = (count, comments = [report(count)]) => render(
 );
 const button = (text) => Array.from(container.querySelectorAll('button')).find((item) => item.textContent.includes(text));
 const click = (element) => act(() => Simulate.click(element));
-const section = (overrides = {}, canEdit = true) => render(
+const section = (overrides = {}, canEdit = true, canAddCompletedEvidence = false) => render(
   <CompanySettingsContext.Provider value={{ uploadFiles: mockUpload }}>
     <CustomSnackBarContext.Provider value={{ showSnackBar: mockSnack }}>
       <FieldReportSection workOrder={{ id: 71, status: 'OPEN', ...overrides }} canEdit={canEdit}
+        canAddCompletedEvidence={canAddCompletedEvidence}
         photosRequiredGlobally={false} onOpenImage={mockOpen} getFormattedDate={(date) => date} />
     </CustomSnackBarContext.Provider>
   </CompanySettingsContext.Provider>
@@ -70,6 +71,7 @@ beforeEach(() => {
   URL.createObjectURL = jest.fn((file) => `blob:${file.name}`);
   URL.revokeObjectURL = jest.fn();
 });
+
 afterEach(() => {
   act(() => ReactDOM.unmountComponentAtNode(container));
   container.remove();
@@ -165,6 +167,57 @@ it('handles a missing URL and zero photos gracefully', () => {
   gallery(0);
   expect(container.textContent).toContain('field_evidence_empty');
   expect(container.querySelector('button')).toBeNull();
+});
+
+it('shows the four direct image attachments on a completed OS with no field comments', () => {
+  const files = report(4).files.map((file) => ({ ...file, type: 'IMAGE', createdAt: '2026-11-01' }));
+  section({ status: 'COMPLETE', files });
+  const evidence = container.querySelector('section[aria-label="report_photographic_evidence"]');
+  expect(evidence.querySelectorAll('img')).toHaveLength(4);
+  expect(evidence.textContent).toContain('4');
+  expect(evidence.textContent).toContain('wo_attachments');
+  expect(evidence.textContent).not.toContain('field_evidence_empty');
+  expect(container.querySelector('textarea')).toBeNull();
+  click(evidence.querySelector('[role="button"]'));
+  expect(mockOpen).toHaveBeenCalledWith(files.map((file) => file.url), files[0].url);
+});
+
+it('counts and renders each file once across main image, direct files and field reports', () => {
+  const photos = report(3).files.map((file) => ({ ...file, type: 'IMAGE' }));
+  mockComments = [{ ...report(), files: [photos[0]] }];
+  section({ status: 'COMPLETE', image: photos[0], files: [...photos, photos[1]] });
+  const evidence = container.querySelector('section[aria-label="report_photographic_evidence"]');
+  expect(evidence.querySelectorAll('img')).toHaveLength(3);
+  expect(evidence.textContent).toContain('3');
+  expect(evidence.textContent).toContain('Tecnico Piloto');
+  expect(evidence.textContent).not.toContain('undefined');
+  click(evidence.querySelector('[role="button"]'));
+  expect(mockOpen).toHaveBeenCalledWith(photos.map((file) => file.url), photos[0].url);
+});
+
+it('does not silently discard separate uploads just because their filenames match', () => {
+  section({ status: 'COMPLETE', files: [
+    { id: 1037, type: 'IMAGE', name: 'photo.jpg', url: '/upload-1037.jpg' },
+    { id: 1041, type: 'IMAGE', name: 'photo.jpg', url: '/upload-1041.jpg' }
+  ] });
+  const evidence = container.querySelector('section[aria-label="report_photographic_evidence"]');
+  expect(evidence.querySelectorAll('img')).toHaveLength(2);
+});
+
+it('keeps six-photo paging, explicit image types and unavailable direct images without exposing admin comments', () => {
+  const files = report(8).files.map((file) => ({ ...file, type: 'IMAGE' }));
+  files[0] = { ...files[0], name: 'no-extension', url: '/opaque-download' };
+  files[1] = { ...files[1], url: '' };
+  mockComments = [{ ...report(1), id: 99, content: 'Admin', files: [{ id: 99, type: 'IMAGE', name: 'private.jpg', url: '/private.jpg' }] }];
+  section({ status: 'COMPLETE', files: [...files, { id: 100, type: 'OTHER', name: 'document.pdf', url: '/document.pdf' }] });
+  const evidence = container.querySelector('section[aria-label="report_photographic_evidence"]');
+  expect(evidence.querySelectorAll('[role="button"]')).toHaveLength(6);
+  expect(evidence.textContent).toContain('8');
+  expect(evidence.textContent).toContain('report_image_unavailable');
+  click(button('report_show_more_evidence'));
+  expect(evidence.querySelectorAll('[role="button"]')).toHaveLength(8);
+  expect(evidence.querySelector('img[src="/private.jpg"]')).toBeNull();
+  expect(evidence.querySelector('img[src="/document.pdf"]')).toBeNull();
 });
 
 it('the installed viewer renders only the current original and navigates to the next', () => {

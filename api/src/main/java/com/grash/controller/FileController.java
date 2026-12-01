@@ -12,13 +12,16 @@ import com.grash.dto.license.LicenseEntitlement;
 import com.grash.exception.CustomException;
 import com.grash.factory.StorageServiceFactory;
 import com.grash.mapper.FileMapper;
+import com.grash.mapper.CommentMapper;
 import com.grash.model.File;
+import com.grash.model.Comment;
 import com.grash.model.User;
 import com.grash.model.RequestPortal;
 import com.grash.model.Task;
 import com.grash.model.WorkOrder;
 import com.grash.model.enums.*;
 import com.grash.service.FileService;
+import com.grash.service.CommentService;
 import com.grash.service.LicenseService;
 import com.grash.service.RateLimiterService;
 import com.grash.service.RequestPortalService;
@@ -32,6 +35,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -62,6 +66,14 @@ public class FileController {
     private final RequestPortalService requestPortalService;
     private final RateLimiterService rateLimiterService;
     private final com.grash.repository.CommentRepository commentRepository;
+    private CommentService commentService;
+    private CommentMapper commentMapper;
+
+    @Autowired
+    public void setCompletedEvidenceDependencies(CommentService commentService, CommentMapper commentMapper) {
+        this.commentService = commentService;
+        this.commentMapper = commentMapper;
+    }
 
     private void checkOperationalFileWrite(File file, User user) {
         if (file.getTask() != null) validateTaskAccess(file.getTask(), user);
@@ -113,6 +125,50 @@ public class FileController {
                 throw uploadFailure;
             }
         } else throw new CustomException("Access Denied", HttpStatus.FORBIDDEN);
+    }
+
+    @PostMapping(value = "/upload/work-order/{workOrderId}/completed-evidence", produces = "application/json")
+    @PreAuthorize("hasRole('ROLE_CLIENT')")
+    public com.grash.dto.comment.CommentShowDTO uploadCompletedWorkOrderEvidence(
+            @PathVariable Long workOrderId,
+            @RequestParam("files") MultipartFile[] filesReq,
+            HttpServletRequest req) {
+        User user = userService.whoami(req);
+        if (user.getRole() == null || !RoleCode.ADMIN.equals(user.getRole().getCode())) {
+            throw new CustomException("Access denied", HttpStatus.FORBIDDEN);
+        }
+        WorkOrder workOrder = workOrderService.checkAccessToWorkOrderId(workOrderId, user);
+        if (workOrder.getStatus() != Status.COMPLETE) {
+            throw new CustomException("Work order must be completed", HttpStatus.CONFLICT);
+        }
+        if (!licenseService.hasEntitlement(LicenseEntitlement.FILE_ATTACHMENTS)
+                || !user.getRole().getCreatePermissions().contains(PermissionEntity.FILES)
+                || !user.getCompany().getSubscription().getSubscriptionPlan().getFeatures().contains(PlanFeatures.FILE)) {
+            throw new CustomException("Access Denied", HttpStatus.FORBIDDEN);
+        }
+        if (filesReq == null || filesReq.length == 0 || filesReq.length > 10) {
+            throw new CustomException("Select between 1 and 10 images", HttpStatus.BAD_REQUEST);
+        }
+        Arrays.asList(filesReq).forEach(fileReq -> validateFileForUpload(fileReq, FileType.IMAGE));
+
+        List<File> createdFiles = new ArrayList<>();
+        List<String> uploadedPaths = new ArrayList<>();
+        StorageService storageService = storageServiceFactory.getStorageService();
+        String folder = "company " + user.getCompany().getId();
+        try {
+            for (MultipartFile fileReq : filesReq) {
+                String filePath = storageService.upload(fileReq, folder);
+                uploadedPaths.add(filePath);
+                createdFiles.add(fileService.create(new File(
+                        fileReq.getOriginalFilename(), filePath, FileType.IMAGE, null, false)));
+            }
+            Comment comment = commentService.createCompletedEvidence(
+                    workOrderId, createdFiles.stream().map(File::getId).toList(), user);
+            return commentMapper.toShowDto(comment);
+        } catch (RuntimeException failure) {
+            rollbackCreatedUploads(createdFiles, uploadedPaths, storageService, failure);
+            throw failure;
+        }
     }
 
     private void rollbackCreatedUploads(List<File> createdFiles, List<String> uploadedPaths,
